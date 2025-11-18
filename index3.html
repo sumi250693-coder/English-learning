@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>TOEIC Vocabulary & Phrases Trainer</title>
+  <style>
+    :root{
+      --bg: #ffffff;
+      --panel: #ffffff;
+      --text: #000000;
+      --muted: #444444;
+      --accent: #000000; /* black accent for buttons */
+      --card-border: #000000;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial;
+      background:var(--bg);
+      color:var(--text);
+      -webkit-font-smoothing:antialiased;
+      -moz-osx-font-smoothing:grayscale;
+      padding:18px;
+    }
+    .container{max-width:1024px;margin:0 auto;}
+    header{padding:12px 0 20px;border-bottom:1px solid #eee}
+    h1{font-size:20px;margin:0 0 6px}
+    p.lead{margin:0;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr 320px;gap:18px;margin-top:18px}
+    @media (max-width:920px){.grid{grid-template-columns:1fr} .side{order:2}}
+    /* Panels */
+    .panel{background:var(--panel);border-radius:10px;padding:14px;border:1px solid #eee;box-shadow:0 6px 18px rgba(0,0,0,0.04)}
+    .toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+    .btn{
+      background:var(--accent);
+      color:#fff;
+      border:2px solid var(--card-border);
+      padding:8px 12px;
+      border-radius:8px;
+      cursor:pointer;
+      font-weight:600;
+    }
+    .btn.ghost{
+      background:transparent;
+      color:var(--accent);
+      border:2px solid var(--card-border);
+    }
+    .small{font-size:13px;color:var(--muted)}
+    /* Flashcards */
+    .flashcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+    .flash{
+      height:140px;
+      position:relative;
+      perspective:900px;
+      cursor:pointer;
+      border-radius:10px;
+      border:2px solid var(--card-border);
+      overflow:visible;
+      background:#fff;
+    }
+    .flip{
+      position:absolute;inset:0;transition:transform .5s;transform-style:preserve-3d;border-radius:8px;
+    }
+    .flip.is-flipped{transform:rotateY(180deg)}
+    .face{
+      position:absolute;inset:0;padding:12px;display:flex;flex-direction:column;justify-content:center;align-items:center;backface-visibility:hidden;border-radius:8px;
+    }
+    .face.front{background:#fff;color:var(--text)}
+    .face.back{background:#fff;color:var(--text);transform:rotateY(180deg);border-top:1px dashed #ddd}
+    .vocab-word{font-size:18px;font-weight:800;margin-bottom:6px}
+    .vocab-phrase{font-size:14px;font-weight:700;color:var(--muted);margin-top:6px}
+    .card-actions{display:flex;gap:8px;margin-top:8px}
+    .card-actions .ghost{
+      background:var(--accent); color:#fff; border:2px solid var(--card-border); padding:6px 8px; border-radius:6px; font-size:13px;
+    }
+    /* Quiz */
+    .question{padding:12px;border-radius:8px;border:2px solid #000;background:#fff}
+    .choices{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+    .choice{
+      padding:10px;border:2px solid var(--card-border);border-radius:8px;background:#fff;color:var(--text);cursor:pointer;font-weight:600;
+    }
+    .choice.selected{background:#000;color:#fff}
+    .choice.correct{background:#000;color:#fff}
+    .choice.wrong{background:#fff;color:#000;opacity:0.6;border-style:dashed}
+    .meta{display:flex;gap:12px;align-items:center;margin-top:8px;color:var(--muted);font-size:13px}
+    /* aside */
+    aside .panel h4{margin:0 0 8px}
+    input[type="text"]{width:100%;padding:8px;border:1px solid #ddd;border-radius:8px}
+    .progress{height:10px;background:#f1f1f1;border-radius:999px;overflow:hidden;border:1px solid #eee}
+    .progress>i{display:block;height:100%;background:#000;width:0%}
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:13px}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1 id="topic">TOEIC 單字與片語訓練 — 目標 TOEIC 800</h1>
+      <p class="lead" id="goal">專注單字與片語：單字卡、翻轉解釋、記號掌握、模擬測驗與成績匯出（單檔 HTML）</p>
+    </header>
+
+    <main class="grid">
+      <section class="panel" aria-labelledby="topic">
+        <div class="toolbar" role="toolbar">
+          <button class="btn" id="showFlash">單字卡</button>
+          <button class="btn" id="startQuiz">開始測驗</button>
+          <button class="btn ghost" id="toggleTTS">TTS：關</button>
+          <button class="btn ghost" id="exportCSV">匯出 CSV</button>
+
+          <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+            <div class="small">進度</div>
+            <div style="width:160px"><div class="progress" aria-hidden><i id="progressBar"></i></div></div>
+          </div>
+        </div>
+
+        <div id="contentArea">
+          <!-- FLASHCARDS -->
+          <div id="flashArea" style="display:none">
+            <h3>單字卡（點擊翻面）</h3>
+            <div class="flashcards" id="flashcards"></div>
+            <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+              <button class="btn" id="shuffleVocab">隨機順序</button>
+              <button class="btn ghost" id="showKnown">顯示已標記為「已掌握」</button>
+              <button class="btn ghost" id="showHard">顯示「待加強」</button>
+            </div>
+          </div>
+
+          <!-- QUIZ -->
+          <div id="quizArea" style="display:none">
+            <h3>模擬測驗（多選）</h3>
+            <div class="meta">題目 <span id="qIndex">0</span>/<span id="qTotal">0</span> ・ 時間 <span id="qTimer">--</span></div>
+            <div id="quizContainer" style="margin-top:12px"></div>
+
+            <div style="display:flex;gap:8px;margin-top:12px">
+              <button class="btn" id="prevQ">上一題</button>
+              <button class="btn" id="nextQ">下一題</button>
+              <button class="btn ghost" id="submitQuiz">提交答卷</button>
+            </div>
+          </div>
+
+          <!-- REVIEW -->
+          <div id="reviewArea" style="display:none">
+            <h3>錯題重溫 / 單字回顧</h3>
+            <div id="reviewList" style="margin-top:8px"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="panel side" aria-label="學習摘要">
+        <h4>學習摘要</h4>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px">
+          <div><strong>已作答：</strong><span id="answered">0</span></div>
+          <div><strong>正確：</strong><span id="correct">0</span></div>
+          <div><strong>分數估計：</strong><span id="score">0%</span></div>
+          <div class="small">儲存於 localStorage，可匯出 CSV。</div>
+          <hr>
+          <label class="small">搜尋單字 / 題目：</label>
+          <input id="search" placeholder="輸入關鍵字">
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button class="btn" id="showAll">顯示全部</button>
+            <button class="btn ghost" id="showWrong">只看錯題</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      編輯上方 <code>/* DATA: EDIT HERE */</code> 區塊可以自訂單字與題庫。&nbsp;&nbsp;（黑白配色，適合列印與投影）
+    </footer>
+  </div>
+
+  <script>
+  /*************************************************************************
+   * DATA: EDIT HERE
+   * 在這裡修改主題 (META)、單字 (VOCAB) 與題庫 (QUESTIONS)
+   * VOCAB: {word, definition, example?}
+   * QUESTIONS: {id,type:'mcq', prompt, choices:[], answer:index, explain}
+   *************************************************************************/
+  const META = {
+    topic: 'TOEIC 常考單字與片語（商務主題）',
+    goal: '針對單字與片語建立記憶並以模擬題強化'
+  };
+
+  // 24 組單字 / 片語（可自由編輯）
+  const VOCAB = [
+    {word:'allocate', definition:'分配（資源、預算）', example:'allocate budget to marketing'},
+    {word:'authorize', definition:'授權；核准', example:'authorize a payment'},
+    {word:'compensation', definition:'報酬；補償', example:'receive compensation for work'},
+    {word:'mandatory', definition:'強制的；必須的', example:'attendance is mandatory'},
+    {word:'inventory', definition:'存貨；庫存清單', example:'update the inventory list'},
+    {word:'negotiate', definition:'談判、協商', example:'negotiate a contract'},
+    {word:'distribute', definition:'分發；配送', example:'distribute flyers to customers'},
+    {word:'revenue', definition:'（營）收、收入', example:'increase monthly revenue'},
+    {word:'guarantee', definition:'保證；擔保', example:'guarantee quality of product'},
+    {word:'supervise', definition:'監督、管理', example:'supervise the team'},
+    {word:'acquire', definition:'獲得、收購', example:'acquire new customers'},
+    {word:'postpone', definition:'延後、延期', example:'postpone the meeting'},
+    {word:'affordable', definition:'負擔得起的；價格合理', example:'affordable housing options'},
+    {word:'qualified', definition:'有資格的；合格的', example:'a qualified candidate'},
+    {word:'customer retention', definition:'顧客留存', example:'improve customer retention rates'},
+    {word:'make an inquiry', definition:'提出詢問', example:'make an inquiry about a product'},
+    {word:'carry out', definition:'執行、實施', example:'carry out the plan'},
+    {word:'look into', definition:'調查、檢查', example:'look into the complaint'},
+    {word:'take advantage of', definition:'利用（機會、資源）', example:'take advantage of the offer'},
+    {word:'in charge of', definition:'負責', example:'in charge of the project'},
+    {word:'outstanding', definition:'傑出的；未付款的', example:'outstanding invoices'},
+    {word:'proposal', definition:'提案；建議書', example:'submit a proposal'},
+    {word:'deadline', definition:'截止期限', example:'meet the project deadline'},
+    {word:'logistics', definition:'物流；後勤', example:'manage logistics for delivery'}
+  ];
+
+  // 20 題範例題庫（可自由編輯）
+  const QUESTIONS = [
+    {id:1, type:'mcq', prompt:'The marketing team plans to _____ more budget to online ads next month.', choices:['negotiate','allocate','delegate','postpone'], answer:1, explain:'allocate = 分配預算。'},
+    {id:2, type:'mcq', prompt:'The PR department will _____ the press release to all media contacts.', choices:['refuse','distribute','acquire','guarantee'], answer:1, explain:'distribute = 發佈、分發。'},
+    {id:3, type:'mcq', prompt:'All employees are required to attend the training — it is _____.', choices:['optional','affordable','mandatory','outstanding'], answer:2, explain:'mandatory = 強制性的。'},
+    {id:4, type:'mcq', prompt:'We hope to increase monthly _____ by launching the new product.', choices:['proposal','revenue','inventory','compensation'], answer:1, explain:'revenue = 營收。'},
+    {id:5, type:'mcq', prompt:'Please _____ your manager before making any major purchases.', choices:['authorize','look into','carry out','postpone'], answer:0, explain:'authorize = 批准、授權。'},
+    {id:6, type:'mcq', prompt:'The company will _____ several smaller firms to expand its market share.', choices:['acquire','delegate','distribute','negotiate'], answer:0, explain:'acquire = 收購、取得。'},
+    {id:7, type:'mcq', prompt:'If you have concerns, we will _____ the issue immediately.', choices:['take advantage of','look into','guarantee','postpone'], answer:1, explain:'look into = 調查。'},
+    {id:8, type:'mcq', prompt:'The contract is not final until both parties _____ the terms.', choices:['negotiate','postpone','acquire','delegate'], answer:0, explain:'negotiate = 協商條款。'},
+    {id:9, type:'mcq', prompt:'After the meeting, the manager decided to _____ the tasks among team members.', choices:['delegate','distribute','guarantee','authorize'], answer:0, explain:'delegate = 委派任務。'},
+    {id:10, type:'mcq', prompt:'Please submit your _____ by Friday so we can review the plan.', choices:['proposal','inventory','revenue','deadline'], answer:0, explain:'proposal = 提案。'},
+    {id:11, type:'mcq', prompt:'We must meet the project _____ or we will be fined.', choices:['deadline','compensation','guarantee','inventory'], answer:0, explain:'deadline = 截止期限。'},
+    {id:12, type:'mcq', prompt:'To keep customers, the company focuses on _____ strategies.', choices:['customer retention','logistics','compensation','outstanding'], answer:0, explain:'customer retention = 顧客留存。'},
+    {id:13, type:'mcq', prompt:'They offered a refund as _____ for the inconvenience.', choices:['compensation','revenue','proposal','delegate'], answer:0, explain:'compensation = 補償。'},
+    {id:14, type:'mcq', prompt:'She is _____ the regional sales team and coordinates shipments.', choices:['in charge of','outstanding','affordable','acquire'], answer:0, explain:'in charge of = 負責。'},
+    {id:15, type:'mcq', prompt:'The supplier agreed to _____ a replacement part within two days.', choices:['distribute','guarantee','postpone','carry out'], answer:1, explain:'guarantee = 保證提供。'},
+    {id:16, type:'mcq', prompt:'We decided to _____ the launch because of production delays.', choices:['take advantage of','postpone','allocate','negotiate'], answer:1, explain:'postpone = 延期。'},
+    {id:17, type:'mcq', prompt:'The operations manager oversees _____ to ensure timely delivery.', choices:['logistics','proposal','inventory','compensation'], answer:0, explain:'logistics = 物流。'},
+    {id:18, type:'mcq', prompt:'If the invoice is unpaid, it will appear as an _____ balance.', choices:['outstanding','affordable','qualified','authorized'], answer:0, explain:'outstanding = 未支付的（款項）。'},
+    {id:19, type:'mcq', prompt:'To expand quickly, the startup will _____ local partners.', choices:['delegate','distribute','negotiate','acquire'], answer:3, explain:'acquire = 收購或與…合作取得資源。'},
+    {id:20, type:'mcq', prompt:'He made an effort to _____ the best price with the vendor.', choices:['negotiate','carry out','look into','authorize'], answer:0, explain:'negotiate = 談判價格。'}
+  ];
+
+  // 功能開關（可關閉不需要的功能）
+  const FEATURES = {
+    flashcards: true,
+    timedQuiz: true,
+    tts: true,
+    review: true,
+    scoreTracker: true,
+    spacedRep: true,
+    export: true
+  };
+
+  /*************************************************************************
+   * 以下程式碼不需要修改（除非你想改行為）：
+   *************************************************************************/
+  // State
+  let state = {
+    currentView: 'flash', // flash | quiz | review
+    currentQ: 0,
+    selected: {}, // qid -> choiceIndex
+    correctCount: 0,
+    answeredCount: 0,
+    ttsEnabled: false,
+    spacedData: {},
+    timer: null,
+    timeLeft: 0
+  };
+
+  // DOM refs
+  const showFlashBtn = document.getElementById('showFlash');
+  const startQuizBtn = document.getElementById('startQuiz');
+  const toggleTTSBtn = document.getElementById('toggleTTS');
+  const exportCSVBtn = document.getElementById('exportCSV');
+
+  showFlashBtn.addEventListener('click', ()=> showView('flash'));
+  startQuizBtn.addEventListener('click', startQuizFlow);
+  toggleTTSBtn.addEventListener('click', ()=> {
+    state.ttsEnabled = !state.ttsEnabled;
+    toggleTTSBtn.textContent = 'TTS：' + (state.ttsEnabled ? '開' : '關');
+  });
+  exportCSVBtn.addEventListener('click', exportResultsCSV);
+
+  document.getElementById('showAll').addEventListener('click', ()=> renderReview('all'));
+  document.getElementById('showWrong').addEventListener('click', ()=> renderReview('wrong'));
+  document.getElementById('shuffleVocab').addEventListener('click', ()=> { shuffle(VOCAB); renderFlashcards(); });
+  document.getElementById('showKnown').addEventListener('click', ()=> filterFlashcards(true));
+  document.getElementById('showHard').addEventListener('click', ()=> filterFlashcards(false));
+  document.getElementById('prevQ').addEventListener('click', ()=> changeQ(-1));
+  document.getElementById('nextQ').addEventListener('click', ()=> changeQ(1));
+  document.getElementById('submitQuiz').addEventListener('click', submitQuiz);
+  document.getElementById('search').addEventListener('input',(e)=> filterReview(e.target.value));
+
+  // keyboard nav
+  document.addEventListener('keydown', (e)=> {
+    if(state.currentView === 'quiz'){
+      if(e.key === 'ArrowRight') changeQ(1);
+      if(e.key === 'ArrowLeft') changeQ(-1);
+      if(e.key >= '1' && e.key <= '4') selectChoice(parseInt(e.key) - 1);
+    }
+  });
+
+  // initial
+  document.getElementById('topic').textContent = META.topic;
+  document.getElementById('goal').textContent = META.goal;
+  document.getElementById('qTotal').textContent = QUESTIONS.length;
+
+  // Render flashcards
+  function renderFlashcards(list = VOCAB){
+    const el = document.getElementById('flashcards');
+    el.innerHTML = '';
+    list.forEach((v, i) => {
+      const card = document.createElement('div');
+      card.className = 'flash';
+      card.tabIndex = 0;
+
+      const flip = document.createElement('div');
+      flip.className = 'flip';
+
+      const front = document.createElement('div');
+      front.className = 'face front';
+      front.innerHTML = `<div class="vocab-word">${escapeHtml(v.word)}</div>
+                         <div class="vocab-phrase small">${v.example ? escapeHtml(v.example) : ''}</div>
+                         <div class="small" style="margin-top:6px;color:${getComputedStyle(document.documentElement).getPropertyValue('--muted')}">點擊翻面查看解釋</div>`;
+
+      const back = document.createElement('div');
+      back.className = 'face back';
+      back.innerHTML = `<div style="font-weight:700">${escapeHtml(v.definition)}</div>
+                        <div class="card-actions">
+                          <button class="ghost" data-word="${escapeHtml(v.word)}" data-flag="known">已掌握</button>
+                          <button class="ghost" data-word="${escapeHtml(v.word)}" data-flag="hard">待加強</button>
+                        </div>`;
+
+      flip.appendChild(front);
+      flip.appendChild(back);
+      card.appendChild(flip);
+      el.appendChild(card);
+
+      // interactions
+      card.addEventListener('click', ()=> flip.classList.toggle('is-flipped'));
+      card.addEventListener('keydown', (e)=> { if(e.key === 'Enter' || e.key === ' ') { flip.classList.toggle('is-flipped'); e.preventDefault(); } });
+
+      back.querySelectorAll('button.ghost').forEach(btn => {
+        btn.addEventListener('click', (ev)=> {
+          ev.stopPropagation();
+          const word = btn.dataset.word;
+          const hard = btn.dataset.flag === 'hard';
+          markVocab(word, !hard);
+          btn.textContent = hard ? '已標記為待加強' : '已標記為掌握';
+          saveState();
+          renderProgress();
+        });
+      });
+    });
+  }
+
+  // filter flashcards by known/hard
+  function filterFlashcards(known){
+    const list = VOCAB.filter(v => {
+      const rec = state.spacedData[v.word];
+      if(known) return rec && rec.known === true;
+      return rec && rec.known === false;
+    });
+    renderFlashcards(list);
+  }
+
+  // Quiz functions
+  function startQuizFlow(){
+    state.currentView = 'quiz';
+    showView('quiz');
+    state.currentQ = 0;
+    state.selected = {};
+    state.answeredCount = 0;
+    state.correctCount = 0;
+    document.getElementById('qTotal').textContent = QUESTIONS.length;
+    renderQuestion();
+    renderProgress();
+  }
+
+  function renderQuestion(){
+    const container = document.getElementById('quizContainer');
+    container.innerHTML = '';
+    const q = QUESTIONS[state.currentQ];
+    if(!q) return;
+    document.getElementById('qIndex').textContent = state.currentQ + 1;
+
+    const box = document.createElement('div');
+    box.className = 'question';
+    box.innerHTML = `<div><strong>Q${state.currentQ + 1}.</strong> ${escapeHtml(q.prompt)}</div>`;
+
+    const choices = document.createElement('div'); choices.className = 'choices';
+    q.choices.forEach((c, idx) => {
+      const ch = document.createElement('div');
+      ch.className = 'choice';
+      ch.tabIndex = 0;
+      ch.textContent = String.fromCharCode(65 + idx) + '. ' + c;
+      ch.addEventListener('click', ()=> selectAnswer(q.id, idx));
+      ch.addEventListener('keydown', (e)=> { if(e.key === 'Enter' || e.key === ' ') { selectAnswer(q.id, idx); } });
+      // highlight if already selected
+      if(state.selected[q.id] === idx) ch.classList.add('selected');
+      choices.appendChild(ch);
+    });
+
+    box.appendChild(choices);
+
+    // explanation
+    const expl = document.createElement('div'); expl.className = 'small'; expl.style.marginTop = '10px';
+    if(state.selected[q.id] !== undefined){
+      const correctIdx = q.answer;
+      if(state.selected[q.id] === correctIdx){
+        expl.textContent = '答對！ ' + q.explain;
+        box.classList.add('result','correct');
+      } else {
+        expl.textContent = '答錯。正確答案：' + q.choices[correctIdx] + ' — ' + q.explain;
+        box.classList.add('result','wrong');
+      }
+    }
+    box.appendChild(expl);
+    container.appendChild(box);
+
+    // timer
+    if(FEATURES.timedQuiz){
+      startTimer(45);
+    } else {
+      document.getElementById('qTimer').textContent = '--';
+    }
+
+    // TTS read
+    if(state.ttsEnabled && FEATURES.tts){
+      let speak = q.prompt + '. choices: ' + q.choices.join(', ');
+      speakText(speak);
+    }
+  }
+
+  function selectAnswer(qid, idx){
+    state.selected[qid] = idx;
+    state.answeredCount = Object.keys(state.selected).length;
+    // recompute correctCount
+    state.correctCount = 0;
+    for(const [k,v] of Object.entries(state.selected)){
+      const Q = QUESTIONS.find(x => x.id == k);
+      if(Q && Q.answer === v) state.correctCount++;
+    }
+    renderQuestion();
+    renderProgress();
+    saveState();
+  }
+
+  function selectChoice(idx){
+    const q = QUESTIONS[state.currentQ];
+    if(!q) return;
+    selectAnswer(q.id, idx);
+  }
+
+  function changeQ(offset){
+    const next = state.currentQ + offset;
+    if(next < 0 || next >= QUESTIONS.length) return;
+    state.currentQ = next;
+    renderQuestion();
+  }
+
+  function submitQuiz(){
+    const total = QUESTIONS.length;
+    const correct = state.correctCount;
+    const scorePct = Math.round((correct / total) * 100);
+    alert(`測驗完成\n答對 ${correct}/${total} (${scorePct}%)`);
+    renderReview('wrong');
+    renderProgress();
+    saveState();
+  }
+
+  // Timer
+  function startTimer(sec){
+    clearInterval(state.timer);
+    state.timeLeft = sec;
+    document.getElementById('qTimer').textContent = sec + 's';
+    state.timer = setInterval(()=> {
+      state.timeLeft--;
+      if(state.timeLeft <= 0){
+        clearInterval(state.timer);
+        document.getElementById('qTimer').textContent = '0s';
+        autoNext();
+      } else {
+        document.getElementById('qTimer').textContent = state.timeLeft + 's';
+      }
+    }, 1000);
+  }
+  function autoNext(){ changeQ(1); }
+
+  // Progress & storage
+  function renderProgress(){
+    document.getElementById('answered').textContent = state.answeredCount;
+    document.getElementById('correct').textContent = state.correctCount;
+    const total = QUESTIONS.length;
+    const pct = total ? Math.round((state.correctCount / total) * 100) : 0;
+    document.getElementById('score').textContent = pct + '%';
+    document.getElementById('progressBar').style.width = pct + '%';
+  }
+
+  function saveState(){
+    if(!window.localStorage) return;
+    const key = 'toeic_vocab_module_v1';
+    const payload = { selected: state.selected, spaced: state.spacedData, tts: state.ttsEnabled, timestamp: Date.now() };
+    localStorage.setItem(key, JSON.stringify(payload));
+  }
+  function loadState(){
+    if(!window.localStorage) return;
+    const key = 'toeic_vocab_module_v1';
+    const raw = localStorage.getItem(key);
+    if(!raw) return;
+    try{
+      const p = JSON.parse(raw);
+      state.selected = p.selected || {};
+      state.spacedData = p.spaced || {};
+      state.ttsEnabled = p.tts || false;
+      document.getElementById('toggleTTS').textContent = 'TTS：' + (state.ttsEnabled ? '開' : '關');
+    } catch(e){}
+  }
+
+  // Review
+  function renderReview(mode='all'){
+    state.currentView = 'review';
+    showView('review');
+    const el = document.getElementById('reviewList');
+    el.innerHTML = '';
+    const wrong = QUESTIONS.filter(q => (state.selected[q.id] !== undefined) && state.selected[q.id] !== q.answer);
+    const list = mode === 'wrong' ? wrong : QUESTIONS;
+    list.forEach(q => {
+      const d = document.createElement('div');
+      d.className = 'panel';
+      d.style.marginBottom = '8px';
+      d.innerHTML = `<div><strong>Q${q.id}</strong> ${escapeHtml(q.prompt)}</div>
+                     <div class="small">答案：${escapeHtml(q.choices[q.answer])} ・ 說明：${escapeHtml(q.explain)}</div>`;
+      el.appendChild(d);
+    });
+  }
+
+  function filterReview(text){
+    const term = text.trim().toLowerCase();
+    const el = document.getElementById('reviewList');
+    if(!el) return;
+    Array.from(el.children).forEach(card => {
+      card.style.display = card.textContent.toLowerCase().includes(term) ? '' : 'none';
+    });
+  }
+
+  // Spaced repetition (simple mark)
+  function markVocab(word, known=true){
+    state.spacedData[word] = { known: known, last: Date.now() };
+  }
+
+  // Export CSV
+  function exportResultsCSV(){
+    const rows = [['question','chosen','correct','explain']];
+    QUESTIONS.forEach(q => {
+      const chosen = state.selected[q.id] !== undefined ? q.choices[state.selected[q.id]] : '';
+      const correct = q.choices[q.answer];
+      rows.push([`Q${q.id}`, chosen, correct, q.explain]);
+    });
+    const csv = rows.map(r => r.map(c => `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'toeic_vocab_results.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // TTS
+  function speakText(txt){
+    if(!('speechSynthesis' in window)) return;
+    const u = new SpeechSynthesisUtterance(txt);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+  }
+
+  // Utilities
+  function escapeHtml(s){ if(!s) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function shuffle(arr){ for(let i=arr.length-1;i>0;i--){ const j = Math.floor(Math.random()*(i+1)); [arr[i],arr[j]] = [arr[j],arr[i]]; } }
+  function showView(v){
+    state.currentView = v;
+    document.getElementById('flashArea').style.display = v === 'flash' ? 'block' : 'none';
+    document.getElementById('quizArea').style.display = v === 'quiz' ? 'block' : 'none';
+    document.getElementById('reviewArea').style.display = v === 'review' ? 'block' : 'none';
+  }
+
+  function autoInit(){
+    loadState();
+    renderFlashcards();
+    renderReview('all');
+    renderProgress();
+    // default view
+    showView('flash');
+  }
+
+  // filter show wrong questions
+  document.getElementById('showWrong').addEventListener('click', ()=> renderReview('wrong'));
+  document.getElementById('showAll').addEventListener('click', ()=> renderReview('all'));
+
+  // initial run
+  autoInit();
+
+  </script>
+</body>
+</html>
